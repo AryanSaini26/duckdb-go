@@ -19,10 +19,10 @@ jobs:
           cache: false
       - name: Reproduce on original code
         run: |
-          git show 67f87c933394cd98a039b37d303a25bedaf9eba4:types.go > types.go
+          git show f1916313e3e084caf7df2c0b9e719a6b40eae2fb:types.go > types.go
           if go test -count=1 -run '^TestTimestampNSRange$' . > /tmp/before.log 2>&1; then exit 1; fi
           cat /tmp/before.log
-          grep -F -- '--- FAIL: TestTimestampNSRange' /tmp/before.log
+          grep -F -- '--- FAIL: TestTimestampNSRange/minimum' /tmp/before.log
           git restore types.go
       - name: Repeat regression with race detector
         run: |
