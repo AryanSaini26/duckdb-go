@@ -1,0 +1,36 @@
+name: Check prepared statement rebinding
+on:
+  push:
+    branches: [verify-invalidate-partial-statement-bindings]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+      - name: Reproduce mixed parameter execution on upstream
+        run: |
+          git restore --source=b299c968b3132c2367b3326c8b7bf5f12b60bb6d -- statement.go
+          if go test . -run '^TestFailedRebindInvalidatesBoundStatement$' -v > /tmp/before 2>&1; then cat /tmp/before; exit 1; fi
+          tail -40 /tmp/before
+          grep -F -- '--- FAIL: TestFailedRebindInvalidatesBoundStatement' /tmp/before
+          git restore --source=HEAD -- statement.go
+      - name: Regression and formatting
+        run: |
+          git diff --check HEAD^ HEAD -- '*.go'
+          test -z "$(gofmt -l statement.go statement_test.go)"
+          go test . -run '^TestFailedRebindInvalidatesBoundStatement$' -count=25
+      - name: All packages
+        run: go test ./...
+      - name: Dynamic linking with Arrow
+        run: TAGS=duckdb_arrow make test.dynamic
+      - name: Static linking with Arrow
+        if: always()
+        run: TAGS=duckdb_arrow make test.static
