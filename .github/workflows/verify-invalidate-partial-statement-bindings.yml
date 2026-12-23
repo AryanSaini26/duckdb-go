@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.x'
@@ -24,9 +24,9 @@ jobs:
           git restore --source=HEAD -- statement.go
       - name: Regression and formatting
         run: |
-          git diff --check HEAD^ HEAD -- '*.go'
+          git diff --check b299c968b3132c2367b3326c8b7bf5f12b60bb6d HEAD -- '*.go'
           test -z "$(gofmt -l statement.go statement_test.go)"
-          go test . -run '^TestFailedRebindInvalidatesBoundStatement$' -count=25
+          go test . -run '^TestFailedRebindInvalidatesBoundStatement$' -count=25 -race
       - name: All packages
         run: go test ./...
       - name: Dynamic linking with Arrow

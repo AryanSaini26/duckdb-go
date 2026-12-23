@@ -86,19 +86,19 @@ func TestFailedRebindInvalidatesBoundStatement(t *testing.T) {
 		stmt := prepared.(*Stmt)
 
 		args := []driver.NamedValue{{Name: "first", Value: 1}, {Name: "second", Value: 2}}
-		require.NoError(t, stmt.Bind(args))
+		require.NoError(t, stmt.BindWithCtx(ctx, args))
 
 		// The first parameter is replaced before the missing second parameter is detected.
 		args[0].Value = 3
 		args[1].Name = "missing"
-		require.ErrorIs(t, stmt.Bind(args), errCouldNotBind)
+		require.ErrorIs(t, stmt.BindWithCtx(ctx, args), errCouldNotBind)
 		_, err = stmt.ExecBound(ctx)
 		require.ErrorIs(t, err, errNotBound)
 		_, err = stmt.QueryBound(ctx)
 		require.ErrorIs(t, err, errNotBound)
 
 		args[1] = driver.NamedValue{Name: "second", Value: 4}
-		require.NoError(t, stmt.Bind(args))
+		require.NoError(t, stmt.BindWithCtx(ctx, args))
 		_, err = stmt.ExecBound(ctx)
 		return err
 	})
