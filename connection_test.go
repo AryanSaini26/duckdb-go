@@ -32,18 +32,34 @@ func TestSingleStatementBindsCSVOnce(t *testing.T) {
 	db := sql.OpenDB(c)
 	defer closeDbWrapper(t, db)
 
-	var sum int
-	require.NoError(t, db.QueryRow("SELECT sum(n) FROM input;").Scan(&sum))
-	require.Equal(t, 30, sum)
-	assert.Equal(t, 1, binds)
+	prefixes := []struct {
+		name   string
+		prefix string
+	}{
+		{"plain", ""},
+		{"line comment", "-- daily report\n"},
+		{"block comment", "/* daily report */ "},
+		{"nested block comment", "/* outer /* inner */ */ "},
+		{"repeated comments", "-- first\n/* second */\n-- third\n"},
+	}
 
-	binds = 0
-	res, err := db.Exec("CREATE TABLE imported AS SELECT * FROM input")
-	require.NoError(t, err)
-	count, err := res.RowsAffected()
-	require.NoError(t, err)
-	require.Equal(t, int64(2), count)
-	assert.Equal(t, 1, binds)
+	for _, tc := range prefixes {
+		t.Run(tc.name, func(t *testing.T) {
+			binds = 0
+			var sum int
+			require.NoError(t, db.QueryRow(tc.prefix+"SELECT sum(n) FROM input;").Scan(&sum))
+			require.Equal(t, 30, sum)
+			assert.Equal(t, 1, binds)
+
+			binds = 0
+			res, err := db.Exec(tc.prefix + "CREATE OR REPLACE TABLE imported AS SELECT * FROM input")
+			require.NoError(t, err)
+			count, err := res.RowsAffected()
+			require.NoError(t, err)
+			require.Equal(t, int64(2), count)
+			assert.Equal(t, 1, binds)
+		})
+	}
 }
 
 func BenchmarkSingleStatement(b *testing.B) {
@@ -70,9 +86,40 @@ func TestDirectQueryFallback(t *testing.T) {
 	db := openDbWrapper(t, ``)
 	defer closeDbWrapper(t, db)
 
-	for _, query := range []string{"-- SELECT 1", "/* empty */", " ; "} {
+	for _, query := range []string{
+		"",
+		"   ",
+		"-- SELECT 1",
+		"/* empty */",
+		"/* outer /* inner */ */",
+		"-- first\n/* second */",
+		" ; ",
+	} {
 		_, err := db.Exec(query)
-		require.ErrorIs(t, err, errEmptyQuery)
+		require.ErrorIs(t, err, errEmptyQuery, "Exec(%q)", query)
+		rows, err := db.Query(query)
+		if rows != nil {
+			_ = rows.Close()
+		}
+		require.ErrorIs(t, err, errEmptyQuery, "Query(%q)", query)
+	}
+	for _, query := range []string{
+		"-- bad\nSELECT * FROM WHERE",
+		"/* unclosed comment",
+	} {
+		_, err := db.Exec(query)
+		require.Error(t, err, "Exec(%q)", query)
+		require.NotErrorIs(t, err, errEmptyQuery, "Exec(%q)", query)
+		require.ErrorContains(t, err, "Parser Error", "Exec(%q)", query)
+	}
+	for _, query := range []string{
+		"-- note; with semicolon\nSELECT 42",
+		"/* note? */ SELECT 42",
+		"/* $tag */ SELECT 42",
+	} {
+		var value int
+		require.NoError(t, db.QueryRow(query).Scan(&value), "QueryRow(%q)", query)
+		require.Equal(t, 42, value, "QueryRow(%q)", query)
 	}
 	for _, query := range []string{"SELECT ?", "SELECT $name;"} {
 		_, err := db.Exec(query)
