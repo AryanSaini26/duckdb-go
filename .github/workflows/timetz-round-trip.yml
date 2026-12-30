@@ -1,0 +1,27 @@
+name: Verify TIMETZ round trips
+on:
+  push:
+    branches: [check/timetz-round-trip]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [static, dynamic]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 5bb24dd65bda6ec93043af9d7995e7e8277df948
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.x"
+          cache: false
+      - name: Test the PR revision
+        run: |
+          test "$(git rev-parse HEAD)" = "5bb24dd65bda6ec93043af9d7995e7e8277df948"
+          make test.${{ matrix.mode }}
