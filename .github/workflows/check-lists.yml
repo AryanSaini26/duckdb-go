@@ -1,0 +1,60 @@
+name: Check inferred SQL parameters
+on:
+  push:
+    branches: [check/list-parameters]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 71a539cd77564a0ce6d0b9cdc3e424a6c60791d0
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Test list, array, and NULL conversions
+        run: |
+          gofmt -d value.go statement_test.go
+          go test -run 'TestInferredSlicePrimitiveConversions|TestBindInferredListNullElements|TestMixedTypeSliceBinding' .
+      - name: Measure binding with and without query execution
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/before" HEAD^
+          cat >>statement_test.go <<'EOF'
+
+          func BenchmarkListRoundTrip(b *testing.B) {
+            db := openDbWrapper(b, "")
+            defer closeDbWrapper(b, db)
+            ids := make([]int64, 1024)
+            for i := range ids { ids[i] = int64(i) }
+            var sum int64
+            b.ReportAllocs()
+            for b.Loop() {
+              if err := db.QueryRow("SELECT list_sum(?)", ids).Scan(&sum); err != nil || sum != 523776 {
+                b.Fatalf("sum=%d err=%v", sum, err)
+              }
+            }
+          }
+          EOF
+          cp statement_test.go "$RUNNER_TEMP/before/"
+          for i in 1 2 3; do
+            echo Before
+            (cd "$RUNNER_TEMP/before" && go test -run '^TestInferredSlicePrimitiveConversions$' -bench '^Benchmark(InferIntegerList|ListRoundTrip)$' -benchmem -cpu=1 .)
+            echo After
+            go test -run '^TestInferredSlicePrimitiveConversions$' -bench '^Benchmark(InferIntegerList|ListRoundTrip)$' -benchmem -cpu=1 .
+          done
+          git restore statement_test.go
+      - name: Run full Go and Arrow suites
+        run: |
+          go vet ./...
+          go test -race ./...
+          go test -tags=duckdb_arrow ./...
+      - name: Verify static and dynamic linking
+        run: |
+          make test.static
+          make test.dynamic
