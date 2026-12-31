@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
@@ -19,8 +19,8 @@ jobs:
           cache: false
       - name: Compare 8192 rows and verify the count and every vector sum
         run: |
-          git worktree add --detach "$RUNNER_TEMP/before" HEAD^^
-          git worktree add --detach "$RUNNER_TEMP/after" HEAD^
+          git worktree add --detach "$RUNNER_TEMP/before" 79cd8d203485532ab49b28e1dc55b7af7aefc7be
+          git worktree add --detach "$RUNNER_TEMP/after" bb4dd9ef5885f2ec9474e9889d90618554537004
           for tree in before after; do
             cp check_embedding_test.go "$RUNNER_TEMP/$tree/"
             (cd "$RUNNER_TEMP/$tree" && git rev-parse HEAD && go test -c -o "$RUNNER_TEMP/$tree.test" .)

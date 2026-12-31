@@ -13,7 +13,7 @@ func BenchmarkEmbeddingAppender(b *testing.B) {
 	var rows [256][768]float32
 	for i := range rows {
 		for j := range rows[i] {
-			rows[i][j] = float32(i+j)
+			rows[i][j] = float32(i + j)
 		}
 	}
 
