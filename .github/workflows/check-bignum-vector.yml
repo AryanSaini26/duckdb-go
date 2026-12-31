@@ -1,0 +1,38 @@
+name: Verify BIGNUM writes and non-Arrow linking
+on:
+  push:
+    branches: [check/bignum-vector]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 4e60d1601fba45cf44aa824c0c341f6e93d4f3c0
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Run default and Arrow suites
+        run: |
+          go test -count=1 ./...
+          go test -tags=duckdb_arrow -count=1 ./...
+      - name: Check static and dynamic linking without Arrow
+        run: |
+          make test.static
+          make test.dynamic
+      - name: Compare the same input on main and this branch
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/before" 79cd8d203485532ab49b28e1dc55b7af7aefc7be
+          cp vector_setters_bench_test.go vector_test.go "$RUNNER_TEMP/before/"
+          for i in 1 2 3; do
+            echo Before
+            (cd "$RUNNER_TEMP/before" && go test -run '^TestSetChunkValueBigNum$' -bench '^BenchmarkSetChunkBigNum$' -benchmem -cpu=1 .)
+            echo After
+            go test -run '^TestSetChunkValueBigNum$' -bench '^BenchmarkSetChunkBigNum$' -benchmem -cpu=1 .
+          done
