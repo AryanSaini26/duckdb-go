@@ -1,0 +1,31 @@
+name: Measure embedding appends including flush
+on:
+  push:
+    branches: [check/embedding-appender]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Compare 8192 rows and verify the count and every vector sum
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/before" HEAD^^
+          git worktree add --detach "$RUNNER_TEMP/after" HEAD^
+          for tree in before after; do
+            cp check_embedding_test.go "$RUNNER_TEMP/$tree/"
+            (cd "$RUNNER_TEMP/$tree" && git rev-parse HEAD && go test -c -o "$RUNNER_TEMP/$tree.test" .)
+          done
+          for tree in before after after before before after; do
+            echo "$tree"
+            (cd "$RUNNER_TEMP/$tree" && "$RUNNER_TEMP/$tree.test" -test.run '^$' -test.bench '^BenchmarkEmbeddingAppender$' -test.benchtime=8192x -test.benchmem -test.cpu=1)
+          done
