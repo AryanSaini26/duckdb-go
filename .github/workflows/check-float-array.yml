@@ -1,0 +1,39 @@
+name: Verify float ARRAY writes and non-Arrow linking
+on:
+  push:
+    branches: [check/float-array]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: bb4dd9ef5885f2ec9474e9889d90618554537004
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache: false
+      - name: Run default and Arrow suites
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+          go test -tags=duckdb_arrow -count=1 ./...
+      - name: Check static and dynamic linking without Arrow
+        run: |
+          make test.static
+          make test.dynamic
+      - name: Compare the same input on main and this branch
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/before" 79cd8d203485532ab49b28e1dc55b7af7aefc7be
+          cp vector_setters_bench_test.go vector_test.go "$RUNNER_TEMP/before/"
+          for i in 1 2 3; do
+            echo Before
+            (cd "$RUNNER_TEMP/before" && go test -run '^TestSetChunkFloatArray$' -bench '^BenchmarkSetChunkFloatArray$' -benchmem -cpu=1 .)
+            echo After
+            go test -run '^TestSetChunkFloatArray$' -bench '^BenchmarkSetChunkFloatArray$' -benchmem -cpu=1 .
+          done
